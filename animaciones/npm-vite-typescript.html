@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>npm, TypeScript y Vite en 3D</title>
+<meta name="claude:search" content="Explicación en español de npm, TypeScript y Vite con un taller 3D que se monta en once pasos: package.json, npm install, scripts, tipos, tsc, servidor de desarrollo, cambios en caliente y build. Se puede girar, separar las piezas, meter un error de tipos y ver qué ocurre en una pantalla. Incluye código, resumen de las partes y tres preguntas de repaso.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14161d);--floor:light-dark(#eceae5,#1d2029);--ink:light-dark(#1b1f2a,#f1f2f5);--soft:light-dark(#555b68,#b2b7c3);--line:light-dark(#d5d2ca,#3a3f4d);--red:#1d4e89;--sun:#ffc21a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace}code{overflow-wrap:anywhere}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid currentColor;background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#top{display:grid;grid-template-columns:minmax(0,1fr)}
+#view{position:relative;background:var(--floor);height:min(62vh,440px);min-height:330px}
+#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#view h1{position:absolute;left:16px;top:14px;font-size:clamp(22px,2.6vw,36px);pointer-events:none}
+#log{position:absolute;left:16px;right:16px;bottom:62px;margin:0;font-weight:600;font-size:16px;pointer-events:none;text-align:center}
+#log span{background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 12px;display:inline-block}
+#log span:empty{display:none}
+#sep{position:absolute;left:16px;right:16px;bottom:8px;display:flex;gap:12px;align-items:center;font-size:15px;font-weight:500}
+#sep input{flex:1;max-width:240px;min-height:44px;accent-color:var(--red)}
+#say{background:var(--red);color:#fff;padding:22px max(4vw,16px)}
+#say h2{font-size:clamp(25px,2.4vw,34px)}
+#say p{margin:8px 0 14px;font-size:clamp(17px,1.35vw,19px)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#next,#acts button{background:var(--sun);border-color:var(--sun);color:#1b1f2a}
+#chap{margin-bottom:14px}#chap button{min-height:40px;padding:4px 14px}#chap .now{background:#fff;color:var(--red);border-color:#fff}
+#acts{margin-bottom:12px}#acts:empty{display:none}
+#dots{display:flex;gap:4px;margin:8px 0}
+#dots button{flex:1;padding:0;border:0;position:relative;min-height:36px}
+#dots button::after{content:"";position:absolute;inset:14px 0;border-radius:4px;background:#fff;opacity:.35}
+#dots .on::after{opacity:1}#dots .now::after{background:var(--sun);inset:11px 0}
+pre{margin:0;overflow-x:auto;background:#1b1f2a;color:#f1f2f5;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.55}
+pre b{font:600 14px Inter,sans-serif;color:#ffd766}pre mark{background:none;color:#9fd0ff}
+@media(max-width:999px){#view{position:sticky;top:0;z-index:2;height:44vh;min-height:270px}#say{display:flex;flex-direction:column}#src{order:3;margin-top:14px}}
+@media(min-width:1000px){#top{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);min-height:min(100vh,860px)}#view{height:auto}#say{padding:26px}}
+</style>
+<section id="top">
+ <div id="view"><canvas id="gl" role="img" aria-label="Maqueta 3D de un proyecto web con npm, TypeScript y Vite"></canvas><h1>npm, TypeScript y Vite</h1><p id="log" aria-live="polite"><span></span></p>
+  <label id="sep">Separar piezas <input type="range" id="ex" min="0" max="1" step="0.01" value="0"></label></div>
+ <div id="say"><div class="row" id="chap"><button data-c="2">npm</button><button data-c="5">TypeScript</button><button data-c="8">Vite</button></div><div aria-live="polite"><h2 id="t"></h2><p id="d"></p></div><div id="acts" class="row"></div>
+  <pre id="src" tabindex="0"></pre><div id="dots"></div>
+  <div class="row" id="ctl"><button id="prev">Anterior</button><button id="next">Siguiente</button><button id="play">Reproducir</button><button id="reset">Reiniciar</button><button id="full">Pantalla completa</button></div></div>
+</section>
+
+<style>
+.big{font-size:clamp(26px,3vw,38px)}
+#parts{display:grid;gap:22px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin:24px 0 0}
+#parts div{border-top:6px solid var(--c);padding-top:10px}
+#parts dt{font:600 21px Outfit,sans-serif}#parts dd{margin:4px 0 0;color:var(--soft)}
+</style>
+<section class="band"><div class="in"><h2 class="big">Las partes, de un vistazo</h2><dl id="parts"></dl></div></section>
+<style>
+#quiz{background:var(--sun);color:#1b1f2a}
+#qs{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:20px}
+.q{background:#fff;border-radius:12px;padding:18px}.q h3{font-size:20px;margin-bottom:12px}
+.q button{display:block;width:100%;text-align:left;margin-top:8px;font-weight:500}
+.q .ok{background:var(--red);border-color:var(--red);color:#fff}.q .ko{text-decoration:line-through;opacity:.6}
+.q p{margin:12px 0 0;min-height:52px}
+</style>
+<section class="band" id="quiz"><div class="in"><h2 class="big">Tres preguntas de repaso</h2><div id="qs"></div></div></section>
+<section class="band"><div class="in"><p style="margin:0;color:var(--soft)">Proyecto de ejemplo creado con la plantilla <code>vanilla-ts</code>, más <code>dayjs</code>. Probado con npm 12, TypeScript 7.1 y Vite 8.4. Vite 8 necesita Node 20.19 o superior, o 22.12 o superior. La máquina es una metáfora: por dentro son programas que leen y escriben archivos.</p></div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const COL=['#1d4e89','#b3261e','#1b7f6b','#d2571f'];
+const S=[
+ {t:'Un proyecto es una carpeta',d:'Con Node instalado, un comando crea la carpeta con los archivos básicos. A partir de ahí trabajan tres herramientas: npm trae piezas, TypeScript revisa el código y Vite lo lleva al navegador.',f:'Terminal',c:`npm create vite@latest mi-app -- --template vanilla-ts
+cd mi-app`,cam:[.4,.5,16,0,1,0]},
+ {t:'package.json: la lista',d:'Dice cómo se llama el proyecto, qué paquetes necesita y qué comandos tiene. Los de dependencies los usa la app; los de devDependencies, solo quien programa.',f:'package.json',c:`{
+  "name": "mi-app",
+  "dependencies": {
+    "dayjs": "^1.11.0"
+  },
+  "devDependencies": {
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}`,cam:[.05,.4,12.5,-2.6,1.1,1]},
+ {t:'npm install: traer las piezas',d:'npm lee la lista, descarga los paquetes del registro y los guarda en node_modules. Anota las versiones exactas en package-lock.json. node_modules no se sube a Git: se vuelve a crear con este comando.',f:'Terminal',c:`npm install          # instala toda la lista
+npm install dayjs    # añade uno nuevo
+npm install -D vite  # solo para desarrollo`,cam:[-.25,.5,21.5,-4,1,.4],go:'install'},
+ {t:'npm run: comandos con nombre',d:'En scripts guardas comandos largos con un nombre corto. npm run dev busca "dev" en la lista y lanza el Vite que hay en node_modules, sin instalarlo en todo el ordenador.',f:'package.json',c:`"scripts": {
+  "dev": "vite",
+  "build": "tsc && vite build",
+  "preview": "vite preview"
+}`,cam:[.05,.5,14,-2.4,1.1,.8],go:'run'},
+ {t:'TypeScript: JavaScript con tipos',d:'Escribes JavaScript normal y añades qué clase de dato va en cada sitio. Los archivos acaban en .ts. El editor ya puede avisarte y autocompletar mientras escribes.',f:'src/main.ts',c:`interface Producto {
+  nombre: string;
+  precio: number;
+}
+
+function total(p: Producto, unidades: number): number {
+  return p.precio * unidades;
+}`,cam:[.3,.48,12.5,-.4,1.1,1.2]},
+ {t:'tsc: el control de calidad',d:'tsc lee el código sin ejecutarlo y comprueba que los tipos cuadran. Aquí hay un texto donde iba un número, y se enciende la luz roja. Quita el error y repite.',f:'src/main.ts',c:`let precio: number = 10;
+precio = 'diez';
+
+// error TS2322: Type 'string' is not
+// assignable to type 'number'.`,cam:[.3,.42,12,-.6,1.4,.4],go:'tsc'},
+ {t:'El navegador no lee tipos',d:'Alguien tiene que quitarlos antes de enviar el código. En este proyecto lo hace Vite, y va muy rápido porque solo los borra: no comprueba si están bien. Revisar es trabajo de tsc y del editor.',f:'Antes y después',c:`// main.ts, lo que escribes
+let precio: number = 10;
+
+// lo que recibe el navegador
+let precio = 10;`,cam:[.4,.48,13.5,.7,1.2,.4],go:'strip'},
+ {t:'npm run dev: el servidor',d:'Vite abre un servidor en tu ordenador. El navegador pide los módulos y Vite prepara cada uno cuando se lo piden, sin empaquetar antes toda la app. Por eso arranca casi al instante.',f:'Terminal',c:`npm run dev
+
+  VITE v8  ready
+  ➜  Local:   localhost:5173`,cam:[.4,.5,15.5,0,1.2,.2],go:'dev'},
+ {t:'Guardas y se ve',d:'Vite vigila los archivos. Si guardas un CSS, cambia solo esa pieza y la página no se recarga: suma en el contador y después cambia el color. A esto se le llama HMR. Si no puede cambiar solo un módulo, recarga la página.',f:'src/style.css',c:`h1 {
+  color: crimson; /* guarda y mira la pantalla */
+}`,cam:[.42,.45,13.5,.8,1.5,-.2],go:'css'},
+ {t:'npm run build: para publicar',d:'Primero pasa tsc. Si hay errores, se para ahí. Si todo cuadra, Vite junta y comprime el código en la carpeta dist, que es lo que subes al servidor. Mete un error y prueba.',f:'Terminal',c:`npm run build     # tsc && vite build
+npm run preview   # prueba dist en tu equipo
+
+dist/
+  index.html
+  assets/index-XJZIOZ2L.js
+  assets/index-CsUDhMuy.css`,cam:[.45,.52,15.5,.6,1,.6],go:'build'},
+ {t:'El taller completo',d:'npm trae, TypeScript revisa y Vite sirve y empaqueta. Prueba los botones, gira la maqueta y toca las piezas. En Angular pasa lo mismo con otros comandos: ng serve usa Vite por dentro como servidor de desarrollo.',f:'Resumen',c:`npm install    → registro → node_modules
+npx tsc        → ¿cuadran los tipos?
+npm run dev    → servidor para programar
+npm run build  → dist, listo para publicar`,cam:[.3,.66,23.5,-2.7,.6,.2]}];
+const PARTS=[['base','La carpeta','#8d929e','Tu proyecto. Todo lo que ves encima vive dentro de ella.'],['pkg','package.json','#cb3837','La lista de paquetes y comandos del proyecto.'],['reg','Registro de npm','#cb3837','El almacén público de paquetes, en internet.'],['mods','node_modules','#a86b32','Los paquetes descargados. No se edita ni se sube a Git.'],['src','src','#1d4e89','Tu código: archivos .ts y .css.'],['ts','TypeScript','#3178c6','Comprueba los tipos con tsc sin ejecutar el código.'],['vite','Vite','#6d4fe0','Servidor mientras programas y empaquetador al publicar.'],['dist','dist','#1b7f6b','El resultado del build: archivos listos para subir.'],['screen','Pantalla','#1b1f2a','La terminal o el navegador, según lo que estés haciendo.']];
+
+let k=1,run=0,playing=false,bug=false,count=0,tint=0,installed=false,built=false,mode='term',term=[],ex=0,ready=false,hits=[];
+const T=window.THREE,P={},labels=[],tweens=new Set;
+let ren,scene,cam,view={y:.5,p:.5,d:15,x:0,h:1,z:0},off={y:0,p:0},anat={v:0},live={v:1},raf=0,tex,cv,screenMesh;
+const log=m=>$('log').firstChild.textContent=m||'';
+const kick=()=>{if(!raf&&ren)raf=requestAnimationFrame(frame)};
+const ease=t=>1-(1-t)**3;
+function tw(o,to,ms=700,delay=0){return new Promise(res=>{if(calm)ms=delay=0;for(const t of tweens)if(t.o===o&&Object.keys(to).some(q=>q in t.to)){tweens.delete(t);t.res()}const t={o,to,from:null,ms,t0:performance.now()+delay,res};tweens.add(t);if(!ren){Object.assign(o,to);tweens.delete(t);res()}kick()})}
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,300):ms));
+
+function initGL(){
+ ren=new T.WebGLRenderer({canvas:$('gl'),antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.outputEncoding=T.sRGBEncoding;
+ scene=new T.Scene;cam=new T.PerspectiveCamera(36,1,.1,120);
+ scene.add(new T.HemisphereLight(0xffffff,0xb9b4aa,.72));
+ const sun=new T.DirectionalLight(0xffffff,.62);sun.position.set(6,13,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});sun.shadow.bias=-.002;scene.add(sun);
+ const mat=(c,o={})=>{const m=new T.MeshStandardMaterial({roughness:.62,metalness:.04,...o});m.color.set(c).convertSRGBToLinear();m.emissive.convertSRGBToLinear();return m},edge=new T.LineBasicMaterial({color:0x05060a,transparent:true,opacity:.6});
+ const mesh=(g,m,x=0,y=0,z=0,line=1)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;if(line)o.add(new T.LineSegments(new T.EdgesGeometry(g,35),edge));return o};
+ const rb=(w,h,d,r=.18)=>{const s=new T.Shape,a=w/2,b=d/2;s.moveTo(-a+r,-b);s.lineTo(a-r,-b);s.quadraticCurveTo(a,-b,a,-b+r);s.lineTo(a,b-r);s.quadraticCurveTo(a,b,a-r,b);s.lineTo(-a+r,b);s.quadraticCurveTo(-a,b,-a,b-r);s.lineTo(-a,-b+r);s.quadraticCurveTo(-a,-b,-a+r,-b);const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:6});g.rotateX(-Math.PI/2);return g};
+ const cyl=(a,b,h,n=36)=>{const g=new T.CylinderGeometry(a,b,h,n);g.translate(0,h/2,0);return g};
+ const pipe=(a,b,c=0x8d929e)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),g=new T.CylinderGeometry(.07,.07,A.distanceTo(B),12),m=mesh(g,mat(c),0,0,0,0);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.clone().sub(A).normalize());return m};
+ const part=(id,n,pos,from,exp,kids)=>{const g=new T.Group;kids.forEach(c=>g.add(c));g.traverse(o=>o.userData.id=id);scene.add(g);P[id+(P[id]?'_'+Object.keys(P).length:'')]=g;Object.assign(g,{n,pos,from,exp,s:{v:0},show:{v:1}});return g};
+ const label=(par,txt,y,ks,x=0,z=0)=>{const c=document.createElement('canvas'),q=c.getContext('2d'),f='600 44px Outfit,Inter,sans-serif';q.font=f;const w=q.measureText(txt).width+48;c.width=w;c.height=72;q.fillStyle='#1b1f2a';q.beginPath();q.moveTo(16,0);q.arcTo(w,0,w,72,16);q.arcTo(w,72,0,72,16);q.arcTo(0,72,0,0,16);q.arcTo(0,0,w,0,16);q.fill();q.fillStyle='#fff';q.font=f;q.textBaseline='middle';q.fillText(txt,24,38);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;const s=new T.Sprite(new T.SpriteMaterial({map:t,depthTest:false,transparent:true}));s.renderOrder=9;s.userData.r=w/72;s.position.set(x,y,z);par.add(s);labels.push({s,ks})};
+ // piezas: paso, posición, de dónde llega, hacia dónde se separa
+ let g=part('base',1,[0,0,0],[0,-3,0],[0,-1.2,0],[mesh(rb(12.4,.35,8.8,.5),mat(0xdfdcd4),0,-.35,0)]);label(g,'mi-app',.3,[1,11],4.9,-3.4);
+ cv=document.createElement('canvas');cv.width=1024;cv.height=600;tex=new T.CanvasTexture(cv);tex.encoding=T.sRGBEncoding;tex.anisotropy=4;
+ screenMesh=new T.Mesh(new T.PlaneGeometry(6.4,3.75),new T.MeshBasicMaterial({map:tex}));screenMesh.position.set(0,2.75,.17);
+ part('screen',1,[0,0,-3.3],[0,6,-2],[0,.4,-1.8],[mesh(new T.BoxGeometry(6.8,4.15,.3),mat(0x2a2f3c),0,2.75,0),mesh(rb(2.2,.2,1.1),mat(0x2a2f3c)),mesh(new T.BoxGeometry(.7,.8,.25),mat(0x2a2f3c),0,.5,0),screenMesh]);
+ const paper=(c,n,w=1.5,h=1.9)=>{const o=new T.Group;o.add(mesh(new T.BoxGeometry(w,h,.12),mat(0xffffff),0,h/2,0));o.add(mesh(new T.BoxGeometry(w,.36,.16),mat(c),0,h-.18,0));for(let i=0;i<n;i++)o.add(mesh(new T.BoxGeometry(w*(i%2?.45:.68),.09,.03),mat(i%3?0x8d929e:c),-w*(i%2?.12:.08),h-.62-i*.25,.07,0));o.rotation.x=-.28;return o};
+ g=part('pkg',2,[-4.4,0,3.1],[0,5,2],[-.6,.6,1.3],[paper(0xcb3837,5),mesh(rb(1.8,.16,.9,.1),mat(0x2a2f3c),0,0,-.1)]);label(g,'package.json',2.35,[2,3,4,11]);
+ g=part('reg',3,[-9,-.35,.2],[-5,0,0],[-1.3,0,0],[mesh(new T.BoxGeometry(2.6,3.5,.12),mat(0x2a2f3c),0,1.75,-.75),...[0,1.15,2.3,3.45].map(y=>mesh(new T.BoxGeometry(2.7,.12,1.6),mat(0x555b68),0,y+.06,0)),...[0,1,2].flatMap(r=>[-.8,0,.8].map((x,i)=>mesh(new T.BoxGeometry(.62,.62,.9),mat([0xcb3837,0xffc21a,0x3178c6,0x1b7f6b][(r*2+i)%4]),x,r*1.15+.43,0)))]);label(g,'Registro de npm',4.05,[3,11]);
+ part('reg',3,[0,0,0],[-4,0,0],[-.7,0,0],[pipe([-7.6,.2,.2],[-5.4,.2,.2],0xcb3837)]);
+ g=part('mods',3,[-4.4,0,.2],[0,5,0],[-.7,.7,0],[mesh(rb(2,.16,1.9,.08),mat(0xa86b32)),...[[2,.75,.12,0,.92],[2,.75,.12,0,-.92]].map(([w,h,d,x,z])=>mesh(new T.BoxGeometry(w,h,d),mat(0xc9894a),x,.5,z)),...[-.95,.95].map(x=>mesh(new T.BoxGeometry(.12,.75,1.75),mat(0xc9894a),x,.5,0))]);label(g,'node_modules',2.05,[3,4,7,11]);
+ [[0x6d4fe0,-.45,-.4],[0x3178c6,.45,-.4],[0x1b7f6b,0,.42]].forEach(([c,x,z],i)=>{part('mods',3,[-4.4+x,.16,.2+z],[0,0,0],[-.7+x*.6,1.5,z*.6],[mesh(new T.BoxGeometry(.72,.95,.72),mat(c),0,.48,0)]);const id=Object.keys(P).pop();P['m'+i]=P[id];delete P[id]});
+ const err=mesh(new T.BoxGeometry(1.3,.3,.06),mat(0xff3b30,{emissive:0xff2010,emissiveIntensity:.4}),0,.95,.12);const pp=paper(0x3178c6,5);pp.add(err);const p2=paper(0x1fa3a3,4,1.3,1.6);p2.position.set(-1.15,0,-.25);
+ g=part('src',5,[-.4,0,3.1],[0,5,2],[0,.6,1.4],[pp,p2,mesh(rb(3,.16,1.1,.1),mat(0x2a2f3c),-.45,0,-.15)]);g.err=err;label(g,'src/main.ts',2.35,[5,6,7,9,11]);
+ const lamp=mat(0x8d929e);
+ g=part('ts',6,[-1.1,0,.2],[0,5,0],[-.1,.9,0],[mesh(rb(2.2,.2,1.5,.12),mat(0x2a2f3c)),mesh(new T.BoxGeometry(.36,1.5,1.1),mat(0x3178c6),-.85,.95,0),mesh(new T.BoxGeometry(.36,1.5,1.1),mat(0x3178c6),.85,.95,0),mesh(new T.BoxGeometry(2.06,.42,1.1),mat(0x3178c6),0,1.9,0),mesh(new T.SphereGeometry(.27,24,16),lamp,0,2.3,0,0)]);g.lamp=lamp;label(g,'tsc',3.05,[6,7,10,11]);
+ part('ts',6,[0,0,0],[0,2,2],[0,0,.4],[pipe([-.7,.15,2.5],[-1,.15,1])]);
+ const bolt=new T.Shape;[[.15,1.1],[-.5,.05],[-.05,.05],[-.2,-.8],[.5,.3],[.05,.3]].forEach(([x,y],i)=>bolt[i?'lineTo':'moveTo'](x,y));const bg=new T.ExtrudeGeometry(bolt,{depth:.16,bevelEnabled:false});
+ const bm=mesh(bg,mat(0xffc21a,{emissive:0xffa800,emissiveIntensity:.25}),0,.85,.86);
+ g=part('vite',7,[2.7,0,.2],[2,5,0],[.7,.8,0],[mesh(rb(2.6,1.9,1.7,.25),mat(0x6d4fe0)),mesh(cyl(.75,.4,.6),mat(0xffc21a),-.55,1.9,0),mesh(cyl(.16,.16,1),mat(0x2a2f3c),.75,1.9,0),bm]);label(g,'Vite',3.1,[7,8,9,10,11]);
+ part('vite',7,[0,0,0],[2,0,2],[.3,0,.3],[pipe([.4,.15,2.6],[2,.15,1.05]),pipe([-3.4,.15,-1],[1.5,.15,-.5])]);
+ g=part('dist',10,[3.9,0,3.2],[0,0,-2],[1.1,.5,1.2],[mesh(new T.BoxGeometry(1.7,1.1,1.2),mat(0x1b7f6b),0,.55,0),mesh(new T.BoxGeometry(.3,1.12,1.22),mat(0xffc21a),0,.55,0)]);label(g,'dist',1.6,[10,11]);
+ new ResizeObserver(size).observe($('view'));size();ready=true;
+ document.fonts?.ready.then(()=>{draw();kick()})}
+function size(){const v=$('view'),w=v.clientWidth,h=v.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();kick()}
+function frame(now){raf=0;let busy=false;
+ for(const t of [...tweens]){if(now<t.t0){busy=true;continue}if(!t.from){t.from={};for(const q in t.to)t.from[q]=t.o[q]}const u=t.ms?Math.min(1,(now-t.t0)/t.ms):1;for(const q in t.to)t.o[q]=t.from[q]+(t.to[q]-t.from[q])*ease(u);if(u>=1){tweens.delete(t);t.res()}else busy=true}
+ for(const id in P){const g=P[id],s=g.s.v,m=1-s,on=s>.01;g.visible=on&&g.show.v>.02;if(!on)continue;const e=ex;g.position.set(...[0,1,2].map(i=>g.pos[i]+m*g.from[i]+e*g.exp[i]));g.scale.setScalar(Math.max(.01,g.show.v))}
+ P.src.err.visible=bug;
+ const a=cam.aspect,far=view.d*Math.max(1,1.22/a),y=view.y+off.y,p=Math.max(.08,Math.min(1.45,view.p+off.p));
+ cam.position.set(view.x+far*Math.sin(y)*Math.cos(p),view.h+far*Math.sin(p),view.z+far*Math.cos(y)*Math.cos(p));cam.lookAt(view.x,view.h,view.z);
+ const H=(k===11?.026:.032)*far*Math.min(1.25,Math.max(1,520/$('view').clientWidth*.9));for(const l of labels){l.s.visible=l.ks.includes(k);l.s.scale.set(H*l.s.userData.r,H,1)}
+ ren.render(scene,cam);if(busy||tweens.size)kick()}
+
+// pantalla
+function draw(){if(!cv)return;const q=cv.getContext('2d');hits=[];
+ const R=(x,y,w,h,c)=>{q.fillStyle=c;q.fillRect(x,y,w,h)},X=(s,x,y,z=34,c='#1b1f2a',f='Inter',g='sans-serif')=>{q.fillStyle=c;q.font=`600 ${z}px ${f},${g}`;q.textBaseline='middle';q.fillText(s,x,y)};
+ const B=(s,x,y,w,h,fn,c)=>{R(x,y,w,h,c);q.font='600 32px Inter,sans-serif';X(s,x+(w-q.measureText(s).width)/2,y+h/2+2,32,'#fff');hits.push([x,y,w,h,fn])};
+ if(mode==='term'){R(0,0,1024,600,'#12151d');R(0,0,1024,52,'#2f3544');X('Terminal',28,27,24,'#c9cedb');term.forEach((l,i)=>X(l.replace(/^[!+]/,''),32,110+i*56,30,l[0]==='!'?'#ff8a80':l[0]==='+'?'#7fe0a8':l[0]==='$'?'#ffd766':'#e8ebf2','"JetBrains Mono"','monospace'))}
+ else{R(0,0,1024,600,'#fff');R(0,0,1024,62,'#e4e2dc');R(24,12,976,38,'#fff');X('localhost:5173',42,32,24,'#555b68');X('Mi primera app',70,200,76,COL[tint],'Outfit');X('Hecha con TypeScript y Vite',72,290,34,'#555b68');B('Contador: '+count,70,370,330,96,()=>act('count'),'#1b1f2a')}
+ tex.needsUpdate=true;kick()}
+const say=(...l)=>{mode='term';term=l;draw()},web=()=>{mode='web';draw()};
+const at=(id,h=.9)=>{const g=P[id];return new T.Vector3(g.pos[0]+ex*g.exp[0],h+g.pos[1]+ex*g.exp[1],g.pos[2]+ex*g.exp[2])};
+async function ball(a,b,c,me){if(!ready||me!==run)return;const A=at(...a),Z=at(...b),M=A.clone().add(Z).multiplyScalar(.5);M.y+=1.1;const m=new T.Mesh(new T.SphereGeometry(.24,20,16),new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),emissive:new T.Color(c).convertSRGBToLinear(),emissiveIntensity:.55}));scene.add(m);const u={get v(){return this._},set v(t){this._=t;m.position.set(...['x','y','z'].map(q=>(1-t)**2*A[q]+2*t*(1-t)*M[q]+t*t*Z[q]))},_:0};u.v=0;await tw(u,{v:1},950);scene.remove(m);kick()}
+const RED=0xcb3837,BLUE=0x3178c6,SUN=0xffc21a,TEAL=0x1b7f6b;
+const lampTo=c=>{if(!P.ts)return;const m=P.ts.lamp;m.color.set(c).convertSRGBToLinear();m.emissive.set(c===0x8d929e?0:c).convertSRGBToLinear();m.emissiveIntensity=.6;kick()};
+const TSERR=['!src/main.ts(2,1): error TS2322:',"!Type 'string' is not assignable","!to type 'number'."];
+function boxes(v){for(const i of[0,1,2])if(P['m'+i])tw(P['m'+i].show,{v},450,v?i*160:0)}
+async function check(b,ok){log('tsc revisa los tipos');lampTo(0x8d929e);await b(['src',1.6],['ts',1.2],BLUE);if(!ok())return false;lampTo(bug?0xff3b30:0x2ecc71);return !bug}
+async function act(n){
+ const me=++run,ok=()=>me===run,b=(...a)=>ball(...a,me);
+ if(n==='count'){count++;web();return log('Contador: '+count)}
+ if(n==='bug'){bug=!bug;lampTo(0x8d929e);kick();return log(bug?"Error dentro: precio = 'diez'":'Error corregido')}
+ if(n==='install'){installed=false;boxes(0);say('$ npm install');log('npm lee la lista');await b(['pkg',1.8],['reg',2.6],SUN);if(!ok())return;log('Descarga los paquetes del registro');await b(['reg',2.6],['mods',1],RED);if(!ok())return;installed=true;boxes(1);say('$ npm install','','+found 0 vulnerabilities');log('Guardados en node_modules')}
+ if(n==='run'){say('$ npm run dev');log('npm busca "dev" en scripts');await b(['pkg',1.8],['mods',1.4],SUN);if(!ok())return;say('$ npm run dev','','> vite');log('Lanza el Vite de node_modules');await b(['mods',1.4],['screen',2.6],RED)}
+ if(n==='tsc'){say('$ npx tsc');const good=await check(b,ok);if(!ok())return;good?say('$ npx tsc','','+Sin mensajes: todo cuadra'):say('$ npx tsc','',...TSERR);log(good?'Luz verde: los tipos cuadran':'Luz roja: ahí iba un número')}
+ if(n==='strip'){say('main.ts','let precio: number = 10;');log('Vite recibe el archivo .ts');await b(['src',1.6],['vite',2.5],BLUE);if(!ok())return;log('Borra los tipos, sin revisarlos');await wait(700);if(!ok())return;await b(['vite',2.5],['screen',2.6],SUN);if(!ok())return;say('main.ts','let precio: number = 10;','','+Lo que recibe el navegador','+let precio = 10;');log('Queda JavaScript normal')}
+ if(n==='dev'){say('$ npm run dev','','+VITE v8  ready','Local: localhost:5173');log('Vite abre el servidor');await wait(1600);if(!ok())return;log('El navegador pide la página');await b(['screen',2.6],['vite',2.5],SUN);if(!ok())return;log('Vite prepara tu código y los paquetes');await Promise.all([b(['src',1.6],['vite',2.5],BLUE),b(['mods',1.4],['vite',2.5],RED)]);if(!ok())return;await b(['vite',2.5],['screen',2.6],SUN);if(!ok())return;web();log('La app ya se ve')}
+ if(n==='css'){if(mode!=='web')web();log('Guardas style.css');await b(['src',1.6],['vite',2.5],TEAL);if(!ok())return;log('Vite envía solo ese cambio');await b(['vite',2.5],['screen',2.6],SUN);if(!ok())return;tint=(tint+1)%COL.length;web();log(`Color nuevo, y el contador sigue en ${count}`)}
+ if(n==='build'){built=false;tw(P.dist.show,{v:0},250);say('$ npm run build','> tsc && vite build');const good=await check(b,ok);if(!ok())return;if(!good){say('$ npm run build','> tsc && vite build','',...TSERR);return log('Hay un error: Vite no llega a empezar')}
+  log('Tipos correctos: le toca a Vite');await Promise.all([b(['src',1.6],['vite',2.5],BLUE),b(['mods',1.4],['vite',2.5],RED)]);if(!ok())return;log('Junta y comprime los archivos');await b(['vite',2.5],['dist',.6],TEAL);if(!ok())return;built=true;tw(P.dist.show,{v:1},500);say('$ npm run build','> tsc && vite build','+dist/index.html','+dist/assets/index.js','+dist/assets/index.css','+✓ built');log('dist está lista para publicar')}
+}
+const A={install:'npm install',run:'npm run dev',tsc:'Comprobar con tsc',bug:'Meter o quitar el error',strip:'Quitar los tipos',dev:'npm run dev',css:'Cambiar el color',count:'Sumar en el contador',build:'npm run build'},AC={3:['install'],4:['run'],6:['tsc','bug'],7:['strip'],8:['dev'],9:['count','css'],10:['build','bug'],11:['install','tsc','bug','dev','css','build']};
+async function show(n){
+ k=Math.max(1,Math.min(S.length,n));const s=S[k-1],me=++run;bug=k===6;installed=k>3;built=k===11;if(k<9)count=0;lampTo(0x8d929e);
+ $('chap').childNodes.forEach(b=>b.className=(k>=2&&k<=4?'2':k>=5&&k<=7?'5':k>=8&&k<=10?'8':'')===b.dataset.c?'now':'');
+ if(k===9||k===8&&0||k===11)web();else say(...({1:['$ npm create vite@latest','','+Carpeta mi-app creada']}[k]||['$']));
+ $('t').textContent=s.t;$('d').textContent=s.d;
+ $('src').innerHTML=`<b>${esc(s.f)}</b>\n`+esc(s.c).replace(/(^|\s)(\/\/ .*|# .*|\/\*.*)/gm,'$1<mark>$2</mark>');$('src').scrollLeft=0;
+ $('acts').innerHTML=(AC[k]||[]).map(a=>`<button data-a="${a}">${A[a]}</button>`).join('');
+ $('prev').disabled=k===1;$('next').disabled=k===S.length;
+ [...$('dots').children].forEach((b,i)=>{b.className=(i<k?'on ':'')+(i===k-1?'now':'');b.setAttribute('aria-current',i===k-1?'step':'false')});
+ log('');if(!ready)return;
+ off.y%=Math.PI*2;tw(off,{y:0,p:0},900);const [y,p,d,x,h,z]=s.cam;tw(view,{y,p,d,x,h,z},1100);
+ let i=0;for(const id in P){const g=P[id],on=g.n<=k;if(on&&g.s.v<.99)tw(g.s,{v:1},1000,g.n===k?250+220*i++:0);else if(!on)tw(g.s,{v:0},400);const w=id==='dist'?+built:/^m\d/.test(id)?+installed:1;if(g.show.v!==w)tw(g.show,{v:w},300)}
+ kick();
+ if(s.go){await wait(2200);if(me===run)act(s.go)}}
+function stop(){playing=false;$('play').textContent='Reproducir'}
+async function auto(){while(playing&&k<S.length){const q=k;await new Promise(r=>setTimeout(r,S[k-1].go?11000:8000));if(!playing)return;if(k!==q)continue;show(k+1)}stop()}
+$('dots').innerHTML=S.map((s,i)=>`<button aria-label="Paso ${i+1}: ${esc(s.t)}" title="${esc(s.t)}" data-n="${i+1}"></button>`).join('');
+$('dots').onclick=e=>{const n=e.target.dataset.n;if(n){stop();show(+n)}};
+$('chap').onclick=e=>{const n=e.target.dataset.c;if(n){stop();show(+n)}};
+$('prev').onclick=()=>{stop();show(k-1)};$('next').onclick=()=>{stop();show(k+1)};
+$('reset').onclick=()=>{stop();count=tint=0;ex=0;$('ex').value=0;show(1)};
+$('play').onclick=()=>{if(playing)return stop();if(k===S.length)show(1);playing=true;$('play').textContent='Pausa';auto()};
+$('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();if(!p)$('full').textContent='No disponible aquí';p?.catch?.(()=>$('full').textContent='No disponible aquí')};
+$('acts').onclick=e=>{const a=e.target.dataset.a;if(a&&ready){stop();act(a)}};
+$('ex').oninput=e=>{ex=+e.target.value;kick()};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.closest?.('pre'))return;if(e.key==='ArrowRight'&&k<S.length){stop();show(k+1)}if(e.key==='ArrowLeft'&&k>1){stop();show(k-1)}});
+let dr=null;const gl=$('gl');
+gl.onpointerdown=e=>{dr={x:e.clientX,y:e.clientY,m:0};gl.setPointerCapture(e.pointerId)};
+gl.onpointermove=e=>{if(!dr)return;const x=e.clientX-dr.x,y=e.clientY-dr.y;dr.m+=Math.abs(x)+Math.abs(y);dr.x=e.clientX;dr.y=e.clientY;off.y-=x*.008;if(e.pointerType==='mouse')off.p+=y*.006;off.p=Math.max(-.45,Math.min(.9,off.p));kick()};
+gl.onpointercancel=()=>dr=null;
+gl.onpointerup=e=>{const d=dr;dr=null;if(!ready||!d||d.m>8)return;const r=gl.getBoundingClientRect(),c=new T.Raycaster;c.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+ const h=c.intersectObjects(Object.values(P).filter(g=>g.visible),true).find(h=>h.object.isMesh);if(!h)return;
+ if(h.object===screenMesh){const x=h.uv.x*1024,y=(1-h.uv.y)*600,b=hits.find(b=>x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3]);if(b){stop();return b[4]()}}
+ const p=PARTS.find(p=>p[0]===h.object.userData.id);if(p){run++;log(p[1]+': '+p[3]);kick()}};
+$('parts').innerHTML=PARTS.map(p=>`<div style="--c:${p[2]}"><dt>${p[1]}</dt><dd>${esc(p[3])}</dd></div>`).join('');
+const Q=[['Clonas un proyecto y no está node_modules. ¿Qué haces?',['Copiarla de otro proyecto','Ejecutar npm install','Crearla vacía a mano'],1,'package.json y package-lock.json bastan para volver a crearla.'],['Hay un error de tipos y ejecutas npm run dev. ¿Qué pasa?',['Vite no arranca','La app se abre igual','Se borra el archivo'],1,'Vite quita los tipos sin comprobarlos. El aviso lo dan el editor y tsc.'],['¿Qué carpeta subes a tu servidor web?',['src','node_modules','dist'],2,'dist contiene los archivos finales que entiende el navegador.']];
+$('qs').innerHTML=Q.map((q,i)=>`<div class="q" data-q="${i}"><h3>${esc(q[0])}</h3>${q[1].map((a,j)=>`<button data-a="${j}">${esc(a)}</button>`).join('')}<p aria-live="polite"></p></div>`).join('');
+$('qs').onclick=e=>{const a=e.target.dataset.a;if(a===undefined)return;const c=e.target.closest('.q'),q=Q[c.dataset.q],ok=+a===q[2];e.target.className=ok?'ok':'ko';c.querySelector('p').textContent=ok?'Correcto. '+q[3]:'No es esa. Prueba otra.'};
+try{if(!T)throw 0;initGL()}catch(e){ready=false;ren=null;console.warn(e);log('Este navegador no puede mostrar la maqueta 3D. Los pasos y el código sí funcionan.')}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({k,tint}));const go=d=>{tint=(d?.tint|0)%4;show(d?.k||1)};hot?.ready?hot.ready(go):go(hot?.data);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Angular por dentro en 3D</title>
+<meta name="claude:search" content="Introducción a Angular en español con una máquina 3D que se monta pieza a pieza en diez pasos: arranque, componente raíz, clase, plantilla y estilos, signals, eventos, componentes hijos, servicios, HttpClient y router. Se puede girar, separar las piezas y pulsar botones para ver viajar los datos hasta una pantalla. Incluye código de cada paso, resumen de las partes y tres preguntas de repaso.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#14161d);--floor:light-dark(#eceae5,#1d2029);--ink:light-dark(#1b1f2a,#f1f2f5);--soft:light-dark(#555b68,#b2b7c3);--line:light-dark(#d5d2ca,#3a3f4d);--red:#c3002f;--sun:#ffc21a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace}code{overflow-wrap:anywhere}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:8px;border:2px solid currentColor;background:none;color:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}.in{max-width:1240px;margin:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#top{display:grid;grid-template-columns:minmax(0,1fr)}
+#view{position:relative;background:var(--floor);height:min(62vh,440px);min-height:330px}
+#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+#view h1{position:absolute;left:16px;top:14px;font-size:clamp(22px,2.6vw,36px);pointer-events:none}
+#log{position:absolute;left:16px;right:16px;bottom:62px;margin:0;font-weight:600;font-size:16px;pointer-events:none;text-align:center}
+#log span{background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 12px;display:inline-block}
+#log span:empty{display:none}
+#sep{position:absolute;left:16px;right:16px;bottom:8px;display:flex;gap:12px;align-items:center;font-size:15px;font-weight:500}
+#sep input{flex:1;max-width:240px;min-height:44px;accent-color:var(--red)}
+#say{background:var(--red);color:#fff;padding:22px max(4vw,16px)}
+#say h2{font-size:clamp(25px,2.4vw,34px)}
+#say p{margin:8px 0 14px;font-size:clamp(17px,1.35vw,19px)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#next,#acts button{background:var(--sun);border-color:var(--sun);color:#1b1f2a}
+#acts{margin-bottom:12px}#acts:empty{display:none}
+#dots{display:flex;gap:4px;margin:8px 0}
+#dots button{flex:1;padding:0;border:0;position:relative;min-height:36px}
+#dots button::after{content:"";position:absolute;inset:14px 0;border-radius:4px;background:#fff;opacity:.35}
+#dots .on::after{opacity:1}#dots .now::after{background:var(--sun);inset:11px 0}
+pre{margin:0;overflow-x:auto;background:#1b1f2a;color:#f1f2f5;border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.55}
+pre b{font:600 14px Inter,sans-serif;color:#ffd766}pre mark{background:none;color:#ffb3c4}
+@media(max-width:999px){#view{position:sticky;top:0;z-index:2;height:44vh;min-height:270px}#say{display:flex;flex-direction:column}#src{order:3;margin-top:14px}}
+@media(min-width:1000px){#top{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);min-height:min(100vh,860px)}#view{height:auto}#say{padding:26px}}
+</style>
+<section id="top">
+ <div id="view"><canvas id="gl" role="img" aria-label="Maqueta 3D de una app de Angular"></canvas><h1>Angular por dentro</h1><p id="log" aria-live="polite"><span></span></p>
+  <label id="sep">Separar piezas <input type="range" id="ex" min="0" max="1" step="0.01" value="0"></label></div>
+ <div id="say"><div aria-live="polite"><h2 id="t"></h2><p id="d"></p></div><div id="acts" class="row"></div>
+  <pre id="src" tabindex="0"></pre><div id="dots"></div>
+  <div class="row" id="ctl"><button id="prev">Anterior</button><button id="next">Siguiente</button><button id="play">Reproducir</button><button id="reset">Reiniciar</button><button id="full">Pantalla completa</button></div></div>
+</section>
+
+<style>
+.big{font-size:clamp(26px,3vw,38px)}
+#parts{display:grid;gap:22px 28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));margin:24px 0 0}
+#parts div{border-top:6px solid var(--c);padding-top:10px}
+#parts dt{font:600 21px Outfit,sans-serif}#parts dd{margin:4px 0 0;color:var(--soft)}
+</style>
+<section class="band"><div class="in"><h2 class="big">Las partes, de un vistazo</h2><dl id="parts"></dl></div></section>
+<style>
+#quiz{background:var(--sun);color:#1b1f2a}
+#qs{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:20px}
+.q{background:#fff;border-radius:12px;padding:18px}.q h3{font-size:20px;margin-bottom:12px}
+.q button{display:block;width:100%;text-align:left;margin-top:8px;font-weight:500}
+.q .ok{background:var(--red);border-color:var(--red);color:#fff}.q .ko{text-decoration:line-through;opacity:.6}
+.q p{margin:12px 0 0;min-height:52px}
+</style>
+<section class="band" id="quiz"><div class="in"><h2 class="big">Tres preguntas de repaso</h2><div id="qs"></div></div></section>
+<section class="band"><div class="in"><p style="margin:0;color:var(--soft)">App y películas de ejemplo. La máquina es una metáfora: en una app real no hay cables, pero los datos siguen ese recorrido. Código con la sintaxis de Angular 21, sin las líneas <code>import</code>.</p></div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const films=[['La última marea','#0b5d8a'],['Benidorm 1974','#d2571f'],['Código rojo','#a3123a']];
+const S=[
+ {t:'La base y el arranque',d:'El navegador abre index.html, que está casi vacío: solo lleva la etiqueta <app-root>. El archivo main.ts pulsa el botón de encendido.',f:'main.ts',c:`bootstrapApplication(App, appConfig);`,cam:[.55,.5,15,0,1,0]},
+ {t:'El componente raíz',d:'App es la primera pieza. Ocupa el sitio de <app-root>, y todo lo demás se engancha a ella. Ya se ve algo en pantalla.',f:'app.ts',c:`@Component({
+  selector: 'app-root',
+  template: \`<h1>PeliculasApp</h1>\`,
+})
+export class App {}`,cam:[.4,.45,13,0,1.2,-.6]},
+ {t:'De qué está hecho un componente',d:'De tres capas. La clase guarda los datos y la lógica, la plantilla dice qué se ve y los estilos, cómo se ve. Una app es un árbol de piezas como esta.',f:'lista-peliculas.ts',c:`@Component({
+  selector: 'app-lista',
+  template: \`<h2>Películas</h2>\`,   // plantilla
+  styles: \`h2 { color: crimson }\`, // estilos
+})
+export class ListaPeliculas {}      // clase`,cam:[.5,.34,11.5,.5,1.35,.6]},
+ {t:'Signals: datos que avisan',d:'Un signal es una caja con un valor. Cuando el valor cambia, avisa, y Angular actualiza las partes de la pantalla que lo usan.',f:'lista-peliculas.ts',c:`// clase
+favoritas = signal(0);
+
+// plantilla
+<p>Favoritas: {{ favoritas() }}</p>`,cam:[.45,.42,12.5,0,1.5,0]},
+ {t:'Eventos: el camino de vuelta',d:'El clic viaja de la plantilla a la clase. La clase cambia el signal y la pantalla se actualiza. Pulsa el botón y sigue la bola.',f:'lista-peliculas.ts',c:`// plantilla
+<button (click)="sumar()">Me gusta</button>
+
+// clase
+sumar() {
+  this.favoritas.update(n => n + 1);
+}`,cam:[.5,.42,12.5,0,1.5,0],go:'like'},
+ {t:'Piezas dentro de piezas',d:'La lista crea una tarjeta por película con @for. Los datos bajan al hijo por un input y los avisos suben al padre por un output.',f:'lista-peliculas.ts (plantilla)',c:`@for (p of peliculas(); track p.id) {
+  <app-tarjeta [pelicula]="p" (gusta)="sumar()" />
+}
+
+// tarjeta.ts
+pelicula = input.required<Pelicula>();
+gusta = output<void>();`,cam:[.45,.55,14,0,1.1,.8],go:'like'},
+ {t:'Servicios: el almacén común',d:'Un servicio guarda datos y lógica que comparten varios componentes. Nadie lo crea a mano: el componente lo pide con inject y Angular se lo entrega.',f:'peliculas.service.ts',c:`@Injectable({ providedIn: 'root' })
+export class PeliculasService { }
+
+// lista-peliculas.ts
+private servicio = inject(PeliculasService);`,cam:[-.35,.55,15,-1.4,1,.6],go:'inject'},
+ {t:'HttpClient: hablar con el servidor',d:'Las películas de verdad están fuera de la app. El servicio las pide por HTTP, espera la respuesta y se la pasa al componente.',f:'peliculas.service.ts',c:`private http = inject(HttpClient);
+
+getAll() {
+  return this.http.get<Pelicula[]>('/api/peliculas');
+}
+
+// lista-peliculas.ts
+peliculas = toSignal(this.servicio.getAll(),
+  { initialValue: [] });`,cam:[-.3,.55,20.5,-2.6,.8,.4],go:'load'},
+ {t:'El router: cambiar de pantalla',d:'Según la URL, el router pone un componente u otro. App se queda siempre fija. Al salir de Películas, esa pieza se retira.',f:'app.routes.ts',c:`export const routes: Routes = [
+  { path: '', component: Inicio },
+  { path: 'peliculas', component: ListaPeliculas },
+];
+
+// plantilla de app.ts
+<router-outlet />`,cam:[.75,.5,16,.8,1.1,0],go:'home'},
+ {t:'La máquina completa',d:'Ya está montada. Usa los botones de la pantalla, gira la maqueta y toca cualquier pieza para saber qué hace.',f:'El recorrido completo',c:`URL → router → componente
+componente → servicio → servidor
+servidor → servicio → signal → pantalla
+clic → clase → signal → pantalla`,cam:[.42,.68,20,-1.7,.6,0]}];
+const PARTS=[['base','index.html','#8d929e','La única página que carga el navegador. Contiene <app-root>, el hueco de la app.'],['main','main.ts','#ffc21a','Arranca Angular y le dice cuál es el componente raíz.'],['app','Componente raíz','#dd0031','App: el tronco del que cuelga el resto de componentes.'],['lista','Componente','#2f74c0','Clase, plantilla y estilos en una pieza que se puede reutilizar.'],['signal','Signal','#ffc21a','Un valor que avisa cuando cambia para que se actualice la pantalla.'],['card','Componente hijo','#f0652b','Recibe datos con input() y avisa a su padre con output().'],['serv','Servicio','#d99a00','Datos y lógica compartidos. Se obtiene con inject().'],['server','Servidor','#555b68','Está fuera de Angular. Se habla con él mediante HttpClient.'],['router','Router','#dd0031','Relaciona cada URL con el componente que toca mostrar.'],['screen','Pantalla','#1b1f2a','El resultado: lo que ve y toca el usuario.']];
+
+let k=1,run=0,playing=false,favs=0,loading=false,route='peliculas',ex=0,ready=false,hits=[];
+const T=window.THREE,P={},labels=[],tweens=new Set;
+let ren,scene,cam,view={y:.5,p:.5,d:15,x:0,h:1,z:0},off={y:0,p:0},anat={v:0},live={v:1},raf=0,tex,cv,screenMesh;
+const log=m=>$('log').firstChild.textContent=m||'';
+const kick=()=>{if(!raf&&ren)raf=requestAnimationFrame(frame)};
+const ease=t=>1-(1-t)**3;
+function tw(o,to,ms=700,delay=0){return new Promise(res=>{if(calm)ms=delay=0;for(const t of tweens)if(t.o===o&&Object.keys(to).some(q=>q in t.to)){tweens.delete(t);t.res()}const t={o,to,from:null,ms,t0:performance.now()+delay,res};tweens.add(t);if(!ren){Object.assign(o,to);tweens.delete(t);res()}kick()})}
+const wait=ms=>new Promise(r=>setTimeout(r,calm?Math.min(ms,300):ms));
+
+function initGL(){
+ ren=new T.WebGLRenderer({canvas:$('gl'),antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.outputEncoding=T.sRGBEncoding;
+ scene=new T.Scene;cam=new T.PerspectiveCamera(36,1,.1,120);
+ scene.add(new T.HemisphereLight(0xffffff,0xb9b4aa,.72));
+ const sun=new T.DirectionalLight(0xffffff,.62);sun.position.set(6,13,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12});sun.shadow.bias=-.002;scene.add(sun);
+ const mat=(c,o={})=>{const m=new T.MeshStandardMaterial({roughness:.62,metalness:.04,...o});m.color.set(c).convertSRGBToLinear();m.emissive.convertSRGBToLinear();return m},edge=new T.LineBasicMaterial({color:0x05060a,transparent:true,opacity:.6});
+ const mesh=(g,m,x=0,y=0,z=0,line=1)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;if(line)o.add(new T.LineSegments(new T.EdgesGeometry(g,35),edge));return o};
+ const rb=(w,h,d,r=.18)=>{const s=new T.Shape,a=w/2,b=d/2;s.moveTo(-a+r,-b);s.lineTo(a-r,-b);s.quadraticCurveTo(a,-b,a,-b+r);s.lineTo(a,b-r);s.quadraticCurveTo(a,b,a-r,b);s.lineTo(-a+r,b);s.quadraticCurveTo(-a,b,-a,b-r);s.lineTo(-a,-b+r);s.quadraticCurveTo(-a,-b,-a+r,-b);const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:6});g.rotateX(-Math.PI/2);return g};
+ const cyl=(a,b,h,n=36)=>{const g=new T.CylinderGeometry(a,b,h,n);g.translate(0,h/2,0);return g};
+ const pipe=(a,b,c=0x8d929e)=>{const A=new T.Vector3(...a),B=new T.Vector3(...b),g=new T.CylinderGeometry(.07,.07,A.distanceTo(B),12),m=mesh(g,mat(c),0,0,0,0);m.position.copy(A).add(B).multiplyScalar(.5);m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),B.clone().sub(A).normalize());return m};
+ const part=(id,n,pos,from,exp,kids)=>{const g=new T.Group;kids.forEach(c=>g.add(c));g.traverse(o=>o.userData.id=id);scene.add(g);P[id+(P[id]?'_'+Object.keys(P).length:'')]=g;Object.assign(g,{n,pos,from,exp,s:{v:0},show:{v:1}});return g};
+ const label=(par,txt,y,ks,x=0,z=0)=>{const c=document.createElement('canvas'),q=c.getContext('2d'),f='600 44px Outfit,Inter,sans-serif';q.font=f;const w=q.measureText(txt).width+48;c.width=w;c.height=72;q.fillStyle='#1b1f2a';q.beginPath();q.moveTo(16,0);q.arcTo(w,0,w,72,16);q.arcTo(w,72,0,72,16);q.arcTo(0,72,0,0,16);q.arcTo(0,0,w,0,16);q.fill();q.fillStyle='#fff';q.font=f;q.textBaseline='middle';q.fillText(txt,24,38);const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;const s=new T.Sprite(new T.SpriteMaterial({map:t,depthTest:false,transparent:true}));s.renderOrder=9;s.userData.r=w/72;s.position.set(x,y,z);par.add(s);labels.push({s,ks})};
+ // piezas: paso, posición, de dónde llega, hacia dónde se separa
+ let g=part('base',1,[0,0,0],[0,-3,0],[0,-1.2,0],[mesh(rb(10.4,.35,8.6,.5),mat(0xdfdcd4),0,-.35,0)]);label(g,'index.html',.3,[1,10],-4.1,3.9);
+ const lamp=mat(0xffc21a,{emissive:0xffa800,emissiveIntensity:.5});
+ g=part('main',1,[3.9,0,3.2],[0,5,0],[1.2,.4,1.2],[mesh(cyl(.75,.8,.25),mat(0x2a2f3c)),mesh(cyl(.45,.45,.3),lamp,0,.25,0)]);label(g,'main.ts',1.15,[1,10]);
+ cv=document.createElement('canvas');cv.width=1024;cv.height=600;tex=new T.CanvasTexture(cv);tex.encoding=T.sRGBEncoding;tex.anisotropy=4;
+ screenMesh=new T.Mesh(new T.PlaneGeometry(6.4,3.75),new T.MeshBasicMaterial({map:tex}));screenMesh.position.set(0,2.75,.17);
+ part('screen',1,[0,0,-3.3],[0,6,-2],[0,.4,-1.8],[mesh(new T.BoxGeometry(6.8,4.15,.3),mat(0x2a2f3c),0,2.75,0),mesh(rb(2.2,.2,1.1),mat(0x2a2f3c)),mesh(new T.BoxGeometry(.7,.8,.25),mat(0x2a2f3c),0,.5,0),screenMesh]);
+ g=part('app',2,[0,0,-1.3],[0,5,0],[0,1.1,-.7],[mesh(rb(3,.75,1.3),mat(0xdd0031)),mesh(rb(2.3,.12,.7,.1),mat(0xffffff),0,.75,0)]);label(g,'App',1.2,[2]);label(g,'App',1.2,[10],-1.7,-.2);
+ part('app',3,[0,0,0],[0,3,0],[0,0,0],[pipe([0,.2,-.7],[0,.2,.4])]);
+ const L=['clase','plantilla','estilos'],col=[0x2f74c0,0xf0652b,0x1fa3a3],lay=col.map((c,i)=>mesh(rb(2.9-.0*i,.34,1.4),mat(c),0,.36*i,0));
+ g=part('lista',3,[0,0,1.05],[0,5,1.5],[0,.8,.5],lay);g.lay=lay;lay.forEach((o,i)=>label(o,['Clase (TypeScript)','Plantilla (HTML)','Estilos (CSS)'][i],.17,[3],2.75,.3));label(g,'ListaPeliculas',1.75,[4,5,6,7,8,9]);label(g,'ListaPeliculas',1.35,[10],1.6,.9);
+ const glow=mat(0xffc21a,{emissive:0xffa800,emissiveIntensity:.45});g=part('signal',4,[-.85,.2,1.85],[0,2.5,3],[-.6,.9,1.2],[mesh(new T.SphereGeometry(.34,28,20),glow,0,.12,0,0),mesh(new T.TorusGeometry(.4,.06,10,30),mat(0x2a2f3c),0,.12,0,0)]);g.glow=glow;label(g,'signal',.85,[4,5]);
+ [-1.7,0,1.7].forEach((x,i)=>{const c=mesh(rb(1.35,.4,.95),mat(0xffffff)),b=mesh(rb(1.05,.12,.6,.08),mat(films[i][1]),0,.4,0);g=part('card',6,[x,0,3.25],[0,3.5+i,2+i],[x*.45,.5,1.5],[c,b]);P['c'+i]=g;delete P['card'+i];if(i===2){label(g,'Tarjeta',1.05,[6]);label(g,'Tarjetas',-.05,[10],-1.7,1.05)}});
+ part('card',6,[0,0,0],[0,2,2],[0,0,.5],[-1.7,0,1.7].map(x=>pipe([x*.55,.18,1.7],[x,.18,2.9])));
+ g=part('serv',7,[-3.9,0,1.05],[-4,4,0],[-1,.7,0],[mesh(cyl(.85,.85,1.15),mat(0xffc21a)),mesh(cyl(.9,.9,.14),mat(0x2a2f3c),0,1.15,0),mesh(cyl(.9,.9,.14),mat(0x2a2f3c),0,0,0)]);label(g,'Servicio',1.95,[7,8,10]);
+ part('serv',7,[0,0,0],[-3,0,0],[-.4,0,0],[pipe([-3.1,.2,1.05],[-1.4,.2,1.05])]);
+ g=part('server',8,[-8.2,-.35,1.05],[-5,0,0],[-1.2,0,0],[0,1,2].map(i=>mesh(rb(1.7,.85,1.6,.1),mat(0x555b68),0,i*.93,0)).concat([0,1,2].map(i=>mesh(new T.BoxGeometry(.5,.1,.04),mat(0x58c4ff,{emissive:0x2aa5e8}),-.35,i*.93+.45,.82,0))));label(g,'Servidor',3.35,[8,10]);
+ part('server',8,[0,0,0],[-4,0,0],[-.8,0,0],[pipe([-7.4,.3,1.05],[-4.7,.3,1.05],0x2f8fe0)]);
+ const disc=new T.Group;disc.add(mesh(cyl(1,1,.18),mat(0xffffff),0,.3,0));[[0xffc21a,0],[0x2f74c0,Math.PI]].forEach(([c,a])=>{const m=mesh(new T.BoxGeometry(1.1,.85,.12),mat(c),Math.sin(a)*.5,.9,Math.cos(a)*.5);m.rotation.y=a;disc.add(m)});
+ g=part('router',9,[3.6,0,-1],[4,3,0],[1.3,.7,0],[mesh(cyl(1.15,1.2,.3),mat(0xdd0031)),disc]);g.disc=disc;g.rot={v:Math.PI};label(g,'Router',1.95,[9,10]);
+ part('router',9,[0,0,0],[3,0,0],[.4,0,0],[pipe([1.4,.2,-1.2],[2.6,.2,-1.1])]);
+ new ResizeObserver(size).observe($('view'));size();ready=true;
+ document.fonts?.ready.then(()=>{draw();kick()})}
+function size(){const v=$('view'),w=v.clientWidth,h=v.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();kick()}
+function frame(now){raf=0;let busy=false;
+ for(const t of [...tweens]){if(now<t.t0){busy=true;continue}if(!t.from){t.from={};for(const q in t.to)t.from[q]=t.o[q]}const u=t.ms?Math.min(1,(now-t.t0)/t.ms):1;for(const q in t.to)t.o[q]=t.from[q]+(t.to[q]-t.from[q])*ease(u);if(u>=1){tweens.delete(t);t.res()}else busy=true}
+ for(const id in P){const g=P[id],s=g.s.v,m=1-s,on=s>.01;g.visible=on&&g.show.v>.02;if(!on)continue;const e=ex;g.position.set(...[0,1,2].map(i=>g.pos[i]+m*g.from[i]+e*g.exp[i]));g.scale.setScalar(Math.max(.01,g.show.v))}
+ P.lista.lay.forEach((o,i)=>o.position.y=i*(.36+.62*Math.max(anat.v,ex*.6)));
+ P.router.disc.rotation.y=P.router.rot.v;
+ const a=cam.aspect,far=view.d*Math.max(1,1.22/a),y=view.y+off.y,p=Math.max(.08,Math.min(1.45,view.p+off.p));
+ cam.position.set(view.x+far*Math.sin(y)*Math.cos(p),view.h+far*Math.sin(p),view.z+far*Math.cos(y)*Math.cos(p));cam.lookAt(view.x,view.h,view.z);
+ const H=(k===10?.026:.032)*far*Math.min(1.25,Math.max(1,520/$('view').clientWidth*.9));for(const l of labels){l.s.visible=l.ks.includes(k);l.s.scale.set(H*l.s.userData.r,H,1)}
+ ren.render(scene,cam);if(busy||tweens.size)kick()}
+
+// pantalla
+function draw(){if(!cv)return;const q=cv.getContext('2d');hits=[];
+ const R=(x,y,w,h,c)=>{q.fillStyle=c;q.fillRect(x,y,w,h)},X=(s,x,y,z=34,c='#1b1f2a',f='Inter')=>{q.fillStyle=c;q.font=`600 ${z}px ${f},sans-serif`;q.textBaseline='middle';q.fillText(s,x,y)};
+ const B=(s,x,y,w,h,fn,c='#c3002f')=>{R(x,y,w,h,c);q.font='600 27px Inter,sans-serif';X(s,x+(w-q.measureText(s).width)/2,y+h/2+2,27,'#fff');hits.push([x,y,w,h,fn])};
+ R(0,0,1024,600,'#fff');R(0,0,1024,62,'#e4e2dc');R(24,12,976,38,'#fff');X('peliculas.app'+(k>=9?(route==='inicio'?'/':'/peliculas'):'/'),42,32,24,'#555b68');
+ if(k===1){X('<app-root></app-root>',300,320,36,'#a4a8b2','monospace');tex.needsUpdate=true;return}
+ R(0,62,1024,84,'#dd0031');X('PeliculasApp',36,106,42,'#fff','Outfit');
+ if(k>=9){B('Inicio',640,80,140,48,()=>act('home'),route==='inicio'?'#1b1f2a':'#dd0031');B('Películas',800,80,190,48,()=>act('films'),route!=='inicio'?'#1b1f2a':'#dd0031')}
+ if(k>=9&&route==='inicio'){X('Bienvenido',36,250,64,'#1b1f2a','Outfit');X('Elige qué ver esta noche.',36,330,34,'#555b68')}
+ else if(k>=3){X('Películas',36,200,46,'#c3002f','Outfit');if(k>=4)X('Favoritas: '+favs,740,200,38);
+  if(k===5)B('Me gusta',36,270,220,76,()=>act('like'));
+  if(k>=6){if(loading)X('Cargando…',36,360,38,'#555b68');else films.forEach((f,i)=>{const x=36+i*324;R(x,248,300,240,f[1]);X(f[0],x+20,440,30,'#fff');B('Me gusta',x,500,300,64,()=>act('like',i),'#1b1f2a')})}}
+ tex.needsUpdate=true}
+const at=(id,h=.9)=>{const g=P[id];return new T.Vector3(g.pos[0]+ex*g.exp[0],h+g.pos[1]+ex*g.exp[1],g.pos[2]+ex*g.exp[2])};
+async function ball(a,b,c,me){if(!ready||me!==run)return;const A=at(...a),Z=at(...b),M=A.clone().add(Z).multiplyScalar(.5);M.y+=1.1;const m=new T.Mesh(new T.SphereGeometry(.24,20,16),new T.MeshStandardMaterial({color:new T.Color(c).convertSRGBToLinear(),emissive:new T.Color(c).convertSRGBToLinear(),emissiveIntensity:.55}));scene.add(m);const u={get v(){return this._},set v(t){this._=t;m.position.set(...['x','y','z'].map(q=>(1-t)**2*A[q]+2*t*(1-t)*M[q]+t*t*Z[q]))},_:0};u.v=0;await tw(u,{v:1},950);scene.remove(m);kick()}
+const RED=0xdd0031,BLUE=0x2f8fe0,SUN=0xffc21a;
+async function pop(){const g=P.signal;if(!g)return;await tw(g.show,{v:1.5},160);tw(g.show,{v:1},260)}
+async function act(n,i=1){
+ const me=++run,ok=()=>me===run,b=(...a)=>ball(...a,me);if(loading&&n!=='load'){loading=false;draw()}
+ const back=route==='inicio'&&n!=='home';
+ if(back){route='peliculas';log('Nueva URL: /peliculas');await b(['app'],['router',1.3],RED);if(!ok())return;await tw(P.router.rot,{v:P.router.rot.v+Math.PI},700);if(!ok())return;showList(1);draw();if(n==='films'){log('El router coloca ListaPeliculas');return}}
+ if(n==='like'){const c='c'+i;log('Clic: sale el evento');if(k>=6){await b(['screen',2],[c],RED);if(!ok())return;log('La tarjeta avisa a su padre: output');await b([c],['lista'],RED)}else await b(['screen',2],['lista'],RED);if(!ok())return;
+  log('La clase cambia el signal');await pop();if(!ok())return;favs++;log(`El signal avisa: favoritas = ${favs}`);await b(['signal',.4],['screen',2.6],SUN);if(!ok())return;draw();kick();log('La pantalla se actualiza')}
+ if(n==='inject'){log('ListaPeliculas pide el servicio');await b(['lista'],['serv',1.4],RED);if(!ok())return;log('Angular le entrega siempre el mismo');await b(['serv',1.4],['lista'],SUN);if(ok())log('Otro componente que lo pida recibirá ese mismo')}
+ if(n==='load'){loading=true;draw();log('El componente pide las películas');await b(['lista'],['serv',1.4],RED);if(!ok())return;log('HttpClient envía la petición');await b(['serv',1.4],['server',2.6],RED);if(!ok())return;await wait(500);if(!ok())return;log('El servidor responde con los datos');await b(['server',2.6],['serv',1.4],BLUE);if(!ok())return;await b(['serv',1.4],['lista'],BLUE);if(!ok())return;log('El signal recibe la lista');await pop();await b(['signal',.4],['screen',2.6],SUN);if(!ok())return;loading=false;draw();kick();log('Las películas ya se ven')}
+ if(n==='home'){if(route==='inicio')return log('Ya estás en Inicio');route='inicio';log('Nueva URL: /');await b(['app'],['router',1.3],RED);if(!ok())return;await tw(P.router?.rot||{},{v:(P.router?.rot.v||0)+Math.PI},700);if(!ok())return;showList(0);await b(['router',1.3],['screen',2.6],SUN);if(!ok())return;draw();kick();log('Se ve Inicio. ListaPeliculas se retira')}
+}
+function showList(v){for(const id in P)if(/^(lista|signal|card|c\d)/.test(id))tw(P[id].show,{v},450)}
+const A={like:'Pulsar Me gusta',inject:'Pedir el servicio',load:'Pedir las películas',home:'Ir a Inicio',films:'Ir a Películas'},AC={5:['like'],6:['like'],7:['inject'],8:['load'],9:['home','films'],10:['like','load','home','films']};
+async function show(n){
+ k=Math.max(1,Math.min(S.length,n));const s=S[k-1],me=++run;loading=false;route='peliculas';
+ $('t').textContent=s.t;$('d').textContent=s.d;
+ $('src').innerHTML=`<b>${esc(s.f)}</b>\n`+esc(s.c).replace(/(\/\/.*)/g,'<mark>$1</mark>');$('src').scrollLeft=0;
+ $('acts').innerHTML=(AC[k]||[]).map(a=>`<button data-a="${a}">${A[a]}</button>`).join('');
+ $('prev').disabled=k===1;$('next').disabled=k===S.length;
+ [...$('dots').children].forEach((b,i)=>{b.className=(i<k?'on ':'')+(i===k-1?'now':'');b.setAttribute('aria-current',i===k-1?'step':'false')});
+ log('');draw();if(!ready)return;
+ off.y%=Math.PI*2;tw(off,{y:0,p:0},900);const [y,p,d,x,h,z]=s.cam;tw(view,{y,p,d,x,h,z},1100);tw(anat,{v:k===3?1:0},700,k===3?1100:0);
+ let i=0;for(const id in P){const g=P[id],on=g.n<=k;if(on&&g.s.v<.99)tw(g.s,{v:1},1000,g.n===k?250+220*i++:0);else if(!on)tw(g.s,{v:0},400);if(g.show.v!==1)tw(g.show,{v:1},300)}
+ P.router.rot.v=Math.PI;kick();
+ if(s.go){await wait(2200);if(me===run)act(s.go)}}
+function stop(){playing=false;$('play').textContent='Reproducir'}
+async function auto(){while(playing&&k<S.length){const q=k;await new Promise(r=>setTimeout(r,S[k-1].go?11000:8000));if(!playing)return;if(k!==q)continue;show(k+1)}stop()}
+$('dots').innerHTML=S.map((s,i)=>`<button aria-label="Paso ${i+1}: ${esc(s.t)}" title="${esc(s.t)}" data-n="${i+1}"></button>`).join('');
+$('dots').onclick=e=>{const n=e.target.dataset.n;if(n){stop();show(+n)}};
+$('prev').onclick=()=>{stop();show(k-1)};$('next').onclick=()=>{stop();show(k+1)};
+$('reset').onclick=()=>{stop();favs=0;ex=0;$('ex').value=0;show(1)};
+$('play').onclick=()=>{if(playing)return stop();if(k===S.length)show(1);playing=true;$('play').textContent='Pausa';auto()};
+$('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.();if(!p)$('full').textContent='No disponible aquí';p?.catch?.(()=>$('full').textContent='No disponible aquí')};
+$('acts').onclick=e=>{const a=e.target.dataset.a;if(a&&ready){stop();act(a)}};
+$('ex').oninput=e=>{ex=+e.target.value;kick()};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.closest?.('pre'))return;if(e.key==='ArrowRight'&&k<S.length){stop();show(k+1)}if(e.key==='ArrowLeft'&&k>1){stop();show(k-1)}});
+let dr=null;const gl=$('gl');
+gl.onpointerdown=e=>{dr={x:e.clientX,y:e.clientY,m:0};gl.setPointerCapture(e.pointerId)};
+gl.onpointermove=e=>{if(!dr)return;const x=e.clientX-dr.x,y=e.clientY-dr.y;dr.m+=Math.abs(x)+Math.abs(y);dr.x=e.clientX;dr.y=e.clientY;off.y-=x*.008;if(e.pointerType==='mouse')off.p+=y*.006;off.p=Math.max(-.45,Math.min(.9,off.p));kick()};
+gl.onpointercancel=()=>dr=null;
+gl.onpointerup=e=>{const d=dr;dr=null;if(!ready||!d||d.m>8)return;const r=gl.getBoundingClientRect(),c=new T.Raycaster;c.setFromCamera(new T.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+ const h=c.intersectObjects(Object.values(P).filter(g=>g.visible),true).find(h=>h.object.isMesh);if(!h)return;
+ if(h.object===screenMesh){const x=h.uv.x*1024,y=(1-h.uv.y)*600,b=hits.find(b=>x>=b[0]&&x<=b[0]+b[2]&&y>=b[1]&&y<=b[1]+b[3]);if(b){stop();return b[4]()}}
+ const p=PARTS.find(p=>p[0]===h.object.userData.id);if(p){run++;loading=false;draw();log(p[1]+': '+p[3]);kick()}};
+$('parts').innerHTML=PARTS.map(p=>`<div style="--c:${p[2]}"><dt>${p[1]}</dt><dd>${esc(p[3])}</dd></div>`).join('');
+const Q=[['¿Qué tres capas forman un componente?',['Clase, plantilla y estilos','Servicio, router y signal','HTML, servidor y URL'],0,'La clase piensa, la plantilla muestra y los estilos visten.'],['Dos componentes necesitan los mismos datos. ¿Dónde los pones?',['Copiados en los dos','En un servicio','En index.html'],1,'Los dos lo piden con inject() y reciben el mismo.'],['¿Qué hace que la pantalla se actualice al pulsar Me gusta?',['Se recarga la página','El router cambia de ruta','Cambia un signal que usa la plantilla'],2,'El signal avisa, y Angular actualiza lo que lo usa.']];
+$('qs').innerHTML=Q.map((q,i)=>`<div class="q" data-q="${i}"><h3>${esc(q[0])}</h3>${q[1].map((a,j)=>`<button data-a="${j}">${esc(a)}</button>`).join('')}<p aria-live="polite"></p></div>`).join('');
+$('qs').onclick=e=>{const a=e.target.dataset.a;if(a===undefined)return;const c=e.target.closest('.q'),q=Q[c.dataset.q],ok=+a===q[2];e.target.className=ok?'ok':'ko';c.querySelector('p').textContent=ok?'Correcto. '+q[3]:'No es esa. Prueba otra.'};
+try{if(!T)throw 0;initGL()}catch(e){ready=false;ren=null;console.warn(e);log('Este navegador no puede mostrar la maqueta 3D. Los pasos y el código sí funcionan.')}
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({k,favs}));const go=d=>{favs=d?.favs|0;show(d?.k||1)};hot?.ready?hot.ready(go):go(hot?.data);
+}
+</script>
+</body>
+</html>
